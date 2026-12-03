@@ -18,7 +18,8 @@
  */
 package io.meeds.wallet.reward.service;
 
-import com.google.javascript.jscomp.jarjar.com.google.common.base.Objects;
+import java.util.Objects;
+
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.api.settings.SettingValue;
 
@@ -124,7 +125,7 @@ public class WalletRewardSettingsServiceTest {
     verify(settingService, times(1)).set(any(),
                                          any(),
                                          any(),
-                                         argThat(value -> Objects.equal(value.getValue(), toJsonString(finalNewSettings))));
+                                         argThat(value -> Objects.equals(value.getValue(), toJsonString(finalNewSettings))));
     try {
       SettingValue value = SettingValue.create(toJsonString(finalNewSettings));
       when(settingService.get(any(), any(), any())).thenReturn(value);
