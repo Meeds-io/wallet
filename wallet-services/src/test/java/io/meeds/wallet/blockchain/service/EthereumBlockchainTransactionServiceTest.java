@@ -39,6 +39,7 @@ import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
@@ -55,8 +56,6 @@ import org.web3j.protocol.core.Response.Error;
 import org.web3j.protocol.core.methods.response.EthSendTransaction;
 import org.web3j.protocol.core.methods.response.Transaction;
 import org.web3j.protocol.core.methods.response.TransactionReceipt;
-
-import com.google.javascript.jscomp.jarjar.com.google.common.base.Objects;
 
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.api.settings.SettingValue;
@@ -116,7 +115,7 @@ public class EthereumBlockchainTransactionServiceTest extends BaseWalletTest {
     service.startAsync();
     verify(ethereumClientConnector, times(1)).setLastWatchedBlockNumber(anyLong());
 
-    verify(settingService, times(1)).set(any(), any(), any(), argThat(value -> Objects.equal(value.getValue(), blockNumber)));
+    verify(settingService, times(1)).set(any(), any(), any(), argThat(value -> Objects.equals(value.getValue(), blockNumber)));
     verify(ethereumClientConnector, times(1)).setLastWatchedBlockNumber(blockNumber);
     verify(ethereumClientConnector, never()).renewTransactionListeningSubscription(anyLong());
   }
@@ -956,9 +955,23 @@ public class EthereumBlockchainTransactionServiceTest extends BaseWalletTest {
     verify(listenerService, never()).broadcast(anyString(), any(), any());
   }
 
-  @SuppressWarnings("unchecked")
   @Test
   public void testSendPendingTransactionsToBlockchain_ResentWithAttemptIncrementWhenSentTransactionHasUnrecoverableError() throws Exception {
+    assertSentTransactionEndsOnUnrecoverableError("Error: insufficient funds");
+  }
+
+  @Test
+  public void testSendPendingTransactionsToBlockchain_EndsTransactionWhenGasPriceIsTooLow() throws Exception {
+    assertSentTransactionEndsOnUnrecoverableError("Error: transaction gas price is too low");
+  }
+
+  @Test
+  public void testSendPendingTransactionsToBlockchain_EndsTransactionWhenGasPriceIsTooLowAcrossACarriageReturn() throws Exception {
+    assertSentTransactionEndsOnUnrecoverableError("Error: transaction gas price\ris too low");
+  }
+
+  @SuppressWarnings("unchecked")
+  private void assertSentTransactionEndsOnUnrecoverableError(String errorMessage) throws Exception {
     String transactionHash = "transactionHash";
     String fromAddress = "fromAddress";
     TransactionDetail transactionDetail = new TransactionDetail();
@@ -987,7 +1000,7 @@ public class EthereumBlockchainTransactionServiceTest extends BaseWalletTest {
     EthSendTransaction ethTransaction = mock(EthSendTransaction.class);
     Error transactionError = mock(org.web3j.protocol.core.Response.Error.class);
     when(ethTransaction.getError()).thenReturn(transactionError);
-    when(transactionError.getMessage()).thenReturn("Error: insufficient funds");
+    when(transactionError.getMessage()).thenReturn(errorMessage);
     when(resultFuture.get()).thenAnswer(invocation -> {
       return handler.get().apply(ethTransaction, null);
     });

@@ -43,6 +43,7 @@ import java.util.concurrent.PriorityBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -55,8 +56,6 @@ import org.web3j.protocol.core.methods.response.EthSendTransaction;
 import org.web3j.protocol.core.methods.response.Transaction;
 import org.web3j.protocol.core.methods.response.TransactionReceipt;
 import org.web3j.tx.Contract;
-
-import com.google.javascript.jscomp.jarjar.com.google.re2j.Pattern;
 
 import org.exoplatform.commons.api.settings.SettingService;
 import org.exoplatform.commons.api.settings.SettingValue;
@@ -87,7 +86,8 @@ public class EthereumBlockchainTransactionService implements BlockchainTransacti
   private static final Log                 LOG                               =
                                                ExoLogger.getLogger(EthereumBlockchainTransactionService.class);
 
-  private static final Pattern             GAS_PRICE_TOO_LOW_MESSAGE_PATTERN = Pattern.compile("transaction gas price.*too low");
+  private static final Pattern             GAS_PRICE_TOO_LOW_MESSAGE_PATTERN = Pattern.compile("transaction gas price.*too low",
+                                                                                               Pattern.UNIX_LINES);
 
   private static final Pattern             NONCE_TOO_LOW_MESSAGE_PATTERN     = Pattern.compile("nonce (is )?too low");
 
