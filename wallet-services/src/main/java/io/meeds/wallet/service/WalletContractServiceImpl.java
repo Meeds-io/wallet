@@ -144,10 +144,7 @@ public class WalletContractServiceImpl implements WalletContractService, Startab
         setNetworkCryptoCurrency(contractDetail);
         return contractDetail;
       } catch (Exception e) {
-        LOG.debug("Remove old data stored in settings service for wallet with address '{}', having as value '{}'",
-                  address,
-                  value,
-                  e);
+        LOG.debug("Remove old data stored in settings service for wallet with address '{}'", address, e);
         // Remove value coming from old data
         settingService.remove(WALLET_CONTEXT, WALLET_SCOPE, StringUtils.lowerCase(address));
         return null;
