@@ -22,7 +22,7 @@ import static io.meeds.wallet.statistic.StatisticUtils.STATUS;
 import static io.meeds.wallet.statistic.StatisticUtils.STATUS_CODE;
 import static io.meeds.wallet.statistic.StatisticUtils.transformCapitalWithUnderscore;
 
-import java.io.ByteArrayInputStream;
+import java.io.StringReader;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.MathContext;
@@ -87,7 +87,6 @@ import io.meeds.wallet.service.WalletTokenAdminService;
 import io.meeds.wallet.statistic.StatisticUtils;
 
 import org.exoplatform.ws.frameworks.json.JsonGenerator;
-import org.exoplatform.ws.frameworks.json.JsonParser;
 import org.exoplatform.ws.frameworks.json.impl.JsonDefaultHandler;
 import org.exoplatform.ws.frameworks.json.impl.JsonException;
 import org.exoplatform.ws.frameworks.json.impl.JsonGeneratorImpl;
@@ -118,8 +117,6 @@ public class WalletUtils {
   public static final int                             ETHER_TO_WEI_DECIMALS                    = 18;
 
   public static final int                             GWEI_TO_WEI_DECIMALS                     = 9;
-
-  public static final JsonParser                      JSON_PARSER                              = new JsonParserImpl();
 
   public static final JsonGenerator                   JSON_GENERATOR                           = new JsonGeneratorImpl();
 
@@ -763,10 +760,13 @@ public class WalletUtils {
         return null;
       }
       JsonDefaultHandler jsonDefaultHandler = new JsonDefaultHandler();
-      JSON_PARSER.parse(new ByteArrayInputStream(value.getBytes()), jsonDefaultHandler);
+      // JsonParserImpl keeps the state of a parse in its fields: one per call
+      new JsonParserImpl().parse(new StringReader(value), jsonDefaultHandler);
       return ObjectBuilder.createObject(resultClass, jsonDefaultHandler.getJsonObject());
-    } catch (JsonException e) {
-      throw new IllegalStateException("Error creating object from string : " + value, e);
+    } catch (JsonException | NumberFormatException | IndexOutOfBoundsException e) {
+      // The message names the class and the kind of failure
+      throw new IllegalStateException("Error reading an object of class " + resultClass.getName() + " from JSON: "
+          + failureKind(e));
     }
   }
 
@@ -774,7 +774,9 @@ public class WalletUtils {
     try {
       return JSON_GENERATOR.createJsonObject(object).toString();
     } catch (JsonException e) {
-      throw new IllegalStateException("Error parsing object to string " + object, e);
+      // The message names the class and the kind of failure
+      throw new IllegalStateException("Error writing an object of class " + object.getClass().getName() + " as JSON: "
+          + failureKind(e));
     }
   }
 
@@ -1094,6 +1096,14 @@ public class WalletUtils {
 
   public static String getToken(HttpSession session) {
     return session == null ? null : (String) session.getAttribute(LOGIN_MESSAGE_ATTRIBUTE_NAME);
+  }
+
+  private static String failureKind(Throwable failure) {
+    Throwable root = failure;
+    while (root.getCause() != null) {
+      root = root.getCause();
+    }
+    return root.getClass().getSimpleName();
   }
 
 }
