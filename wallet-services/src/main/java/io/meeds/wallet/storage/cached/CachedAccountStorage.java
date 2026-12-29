@@ -221,20 +221,4 @@ public class CachedAccountStorage extends WalletStorage {
     TransactionCallbacks.afterCompletion(eviction);
   }
 
-  /**
-   * One read of the cache: the contract address its load uses, and whether the
-   * load of this read is the one that found no wallet
-   */
-  private static final class WalletRead {
-
-    private final String contractAddress;
-
-    private boolean      loadedNoWallet;
-
-    private WalletRead(String contractAddress) {
-      this.contractAddress = contractAddress;
-    }
-
-  }
-
 }
