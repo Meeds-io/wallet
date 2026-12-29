@@ -37,9 +37,9 @@ import org.exoplatform.web.security.codec.CodecInitializer;
 
 public class CachedAccountStorage extends WalletStorage {
 
-  private FutureExoCache<WalletCacheKey, Wallet, String> walletFutureCache = null;
+  private FutureExoCache<WalletCacheKey, Wallet, WalletRead> walletFutureCache = null;
 
-  private final WalletAccountDAO                         walletAccountDAO;
+  private final WalletAccountDAO                             walletAccountDAO;
 
   public CachedAccountStorage(CacheService cacheService,
                               WalletAccountDAO walletAccountDAO,
@@ -54,16 +54,20 @@ public class CachedAccountStorage extends WalletStorage {
 
     // Future cache is used for clustered environment improvements (usage of
     // putLocal VS put)
-    this.walletFutureCache = new FutureExoCache<>(new Loader<WalletCacheKey, Wallet, String>() {
+    this.walletFutureCache = new FutureExoCache<>(new Loader<WalletCacheKey, Wallet, WalletRead>() {
       @Override
-      public Wallet retrieve(String contractAddress, WalletCacheKey cacheKey) throws Exception {
+      public Wallet retrieve(WalletRead read, WalletCacheKey cacheKey) throws Exception {
         if (StringUtils.isBlank(cacheKey.getAddress())) {
-          Wallet wallet = CachedAccountStorage.super.getWalletByIdentityId(cacheKey.getIdentityId(), contractAddress);
+          Wallet wallet = CachedAccountStorage.super.getWalletByIdentityId(cacheKey.getIdentityId(), read.contractAddress);
           // The future cache keeps no null: "no wallet" is a value of its own.
           // Identity 0 is the key of a blank address, which keeps its null
-          return wallet == null && cacheKey.getIdentityId() > 0 ? new NoWallet() : wallet;
+          if (wallet == null && cacheKey.getIdentityId() > 0) {
+            read.loadedNoWallet = true;
+            return new NoWallet();
+          }
+          return wallet;
         } else {
-          return CachedAccountStorage.super.getWalletByAddress(cacheKey.getAddress(), contractAddress);
+          return CachedAccountStorage.super.getWalletByAddress(cacheKey.getAddress(), read.contractAddress);
         }
       }
     }, walletCache);
@@ -71,16 +75,19 @@ public class CachedAccountStorage extends WalletStorage {
 
   @Override
   public Wallet getWalletByAddress(String address, String contractAddress) {
-    Wallet wallet = this.walletFutureCache.get(contractAddress, new WalletCacheKey(address));
+    Wallet wallet = this.walletFutureCache.get(new WalletRead(contractAddress), new WalletCacheKey(address));
     return wallet == null ? null : wallet.clone();
   }
 
   @Override
   public Wallet getWalletByIdentityId(long identityId, String contractAddress) {
     WalletCacheKey cacheKey = new WalletCacheKey(identityId);
-    Wallet wallet = this.walletFutureCache.get(contractAddress, cacheKey);
+    WalletRead read = new WalletRead(contractAddress);
+    Wallet wallet = this.walletFutureCache.get(read, cacheKey);
     if (wallet instanceof NoWallet noWallet) {
-      return noWallet.isConfirmed() ? null : confirmNoWallet(noWallet, cacheKey, contractAddress);
+      // The read whose load found no wallet has just read the database: it
+      // answers with that, and the next read of the entry confirms it
+      return read.loadedNoWallet || noWallet.isConfirmed() ? null : confirmNoWallet(noWallet, cacheKey, contractAddress);
     }
     return wallet == null ? null : wallet.clone();
   }
@@ -185,9 +192,10 @@ public class CachedAccountStorage extends WalletStorage {
   }
 
   /**
-   * Reads the database again for a "no wallet" entry not confirmed yet. The
-   * entry is in the cache by then: a wallet committed before this read is found
-   * by it, and one committed after it evicts the entry.
+   * Reads the database again for a "no wallet" entry not confirmed yet, met by
+   * a read that did not load it. The entry is in the cache by then: a wallet
+   * committed before this read is found by it, and one committed after it
+   * evicts the entry.
    */
   private Wallet confirmNoWallet(NoWallet noWallet, WalletCacheKey cacheKey, String contractAddress) {
     Wallet wallet = super.getWalletByIdentityId(cacheKey.getIdentityId(), contractAddress);
@@ -211,6 +219,22 @@ public class CachedAccountStorage extends WalletStorage {
     eviction.run();
     // Inside a transaction, a read made before the commit keeps "no wallet" again
     TransactionCallbacks.afterCompletion(eviction);
+  }
+
+  /**
+   * One read of the cache: the contract address its load uses, and whether the
+   * load of this read is the one that found no wallet
+   */
+  private static final class WalletRead {
+
+    private final String contractAddress;
+
+    private boolean      loadedNoWallet;
+
+    private WalletRead(String contractAddress) {
+      this.contractAddress = contractAddress;
+    }
+
   }
 
 }

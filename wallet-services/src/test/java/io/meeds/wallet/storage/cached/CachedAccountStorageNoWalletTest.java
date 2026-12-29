@@ -78,9 +78,13 @@ public class CachedAccountStorageNoWalletTest extends BaseWalletTest {
   }
 
   @Test
-  public void testNoWalletIsReadFromTheDatabaseOnlyUntilItIsKept() {
+  public void testAMissTakesOneStatementTheNextReadOneMoreAndTheNextOnesNone() {
     assertNull(read());
-    // The load of the cache, then the read made once the entry is in it
+    // A miss costs the load alone
+    verify(walletAccountDAO, times(1)).find(CURRENT_USER_IDENTITY_ID);
+
+    assertNull(read());
+    // The first read that finds the entry kept reads the database once more
     verify(walletAccountDAO, times(2)).find(CURRENT_USER_IDENTITY_ID);
 
     assertNull(read());
@@ -91,8 +95,17 @@ public class CachedAccountStorageNoWalletTest extends BaseWalletTest {
   }
 
   @Test
-  public void testAWalletCreatedIsSeenAtOnce() throws Exception {
+  public void testAWalletSavedBetweenTheMissAndTheNextReadIsSeen() throws Exception {
     assertNull(read());
+
+    createWallet(writer);
+
+    assertEquals(WALLET_ADDRESS_1, read().getAddress());
+  }
+
+  @Test
+  public void testAWalletCreatedIsSeenAtOnce() throws Exception {
+    readUntilConfirmed();
 
     createWallet(storage);
 
@@ -104,7 +117,7 @@ public class CachedAccountStorageNoWalletTest extends BaseWalletTest {
 
   @Test
   public void testTheRemovalSentByAnotherNodeDropsTheEntry() throws Exception {
-    assertNull(read());
+    readUntilConfirmed();
 
     // Another node, with its own cache, creates the wallet and announces it
     ExoCache<WalletCacheKey, Wallet> otherCache = spy(new ConcurrentFIFOExoCache<>());
@@ -124,6 +137,8 @@ public class CachedAccountStorageNoWalletTest extends BaseWalletTest {
     // Committed after the load found none, before its result is in the cache
     createWalletDuringRead(1);
 
+    // This read overlaps the creation
+    assertNull(read());
     assertNotNull(read());
     assertNotNull(read());
     assertNotNull(read());
@@ -136,7 +151,8 @@ public class CachedAccountStorageNoWalletTest extends BaseWalletTest {
     // Committed after the second read found none
     createWalletDuringRead(2);
 
-    // This read overlaps the creation
+    assertNull(read());
+    // This read, the second, overlaps the creation
     assertNull(read());
     assertNotNull(read());
   }
@@ -148,10 +164,11 @@ public class CachedAccountStorageNoWalletTest extends BaseWalletTest {
     try {
       assertNull(read());
       assertNull(read());
+      assertNull(read());
     } finally {
       transaction.commit();
     }
-    // The load, then one read of the entry per call of the transaction
+    // The load, then one read of the database per later call of the transaction
     verify(walletAccountDAO, times(3)).find(CURRENT_USER_IDENTITY_ID);
 
     assertNull(read());
@@ -179,7 +196,7 @@ public class CachedAccountStorageNoWalletTest extends BaseWalletTest {
 
   @Test
   public void testAWalletWrittenByASaveThatFailsAfterwardsIsSeen() {
-    assertNull(read());
+    readUntilConfirmed();
 
     Wallet wallet = newWallet();
     entitiesToClean.add(wallet);
@@ -206,6 +223,7 @@ public class CachedAccountStorageNoWalletTest extends BaseWalletTest {
   public void testAUserWhoSavesAWalletSeesItAtOnce() {
     WalletAccountService walletAccountService = getService(WalletAccountService.class);
     assertNull(walletAccountService.getWalletByIdentityId(CURRENT_USER_IDENTITY_ID).getAddress());
+    assertNull(walletAccountService.getWalletByIdentityId(CURRENT_USER_IDENTITY_ID).getAddress());
 
     addCurrentUserWallet();
 
@@ -214,6 +232,12 @@ public class CachedAccountStorageNoWalletTest extends BaseWalletTest {
 
   private Wallet read() {
     return storage.getWalletByIdentityId(CURRENT_USER_IDENTITY_ID, null);
+  }
+
+  /** The miss, then the read that confirms its "no wallet" entry */
+  private void readUntilConfirmed() {
+    assertNull(read());
+    assertNull(read());
   }
 
   private void createWallet(CachedAccountStorage accountStorage) throws Exception {
