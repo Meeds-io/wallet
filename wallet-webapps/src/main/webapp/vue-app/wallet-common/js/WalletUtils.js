@@ -142,8 +142,14 @@ export function gasToFiat(amount, gasPriceInEther) {
   return 0;
 }
 
+// The page that shows the wallet declares the library; the settings section downloads it when a detail opens
+function getWeb3() {
+  return window.require('SHARED/Web3');
+}
+
 export function initEmptyWeb3Instance() {
-  window.localWeb3 = new LocalWeb3();
+  const Web3 = getWeb3();
+  window.localWeb3 = new Web3();
 }
 
 export function initWeb3(isSpace) {
@@ -595,7 +601,7 @@ export function convertTokenAmountToSend(amount, decimals) {
   if (decimals === 0) {
     return amount;
   }
-  const toBN = LocalWeb3.utils.toBN;
+  const toBN = getWeb3().utils.toBN;
   const base = toBN(10).pow(toBN(decimals));
   const negative = String(amount).substring(0, 1) === '-';
 
@@ -627,7 +633,7 @@ export function convertTokenAmountReceived(amount, decimals) {
   if (decimals === 0) {
     return amount;
   }
-  const toBN = LocalWeb3.utils.toBN;
+  const toBN = getWeb3().utils.toBN;
   let amountBN = toBN(amount);
   const negative = amountBN.lt(0);
   const base = toBN(10).pow(toBN(decimals));
@@ -652,8 +658,9 @@ export function estimateTransactionFeeEther(gas, gasPrice) {
   if (!gasPrice || !gas) {
     return 0;
   }
-  const gasFeeWei = LocalWeb3.utils.toBN(gas).mul(LocalWeb3.utils.toBN(gasPrice));
-  return LocalWeb3.utils.fromWei(gasFeeWei.toString(), 'ether');
+  const {toBN, fromWei} = getWeb3().utils;
+  const gasFeeWei = toBN(gas).mul(toBN(gasPrice));
+  return fromWei(gasFeeWei.toString(), 'ether');
 }
 
 export function estimateTransactionFeeFiat(gas, gasPrice) {
@@ -778,8 +785,9 @@ function isWalletUnlocked(address) {
 
 function createLocalWeb3Instance(isSpace) {
   if (window.walletSettings && window.walletSettings.network && window.walletSettings.wallet && window.walletSettings.network.providerURL) {
-    const provider = new LocalWeb3.providers.HttpProvider(window.walletSettings.network.providerURL);
-    window.localWeb3 = new LocalWeb3(provider);
+    const Web3 = getWeb3();
+    const provider = new Web3.providers.HttpProvider(window.walletSettings.network.providerURL);
+    window.localWeb3 = new Web3(provider);
     if (window.walletSettings.wallet?.address) {
       window.localWeb3.eth.defaultAccount = window.walletSettings.wallet.address.toLowerCase();
     }

@@ -77,13 +77,11 @@ export default {
 
     if (window.walletSettings && window.walletSettings.wallet) {
       this.walletSettings = Object.assign({}, window.walletSettings);
-      this.walletUtils.initWeb3(this.isSpace, true);
       this.$root.$applicationLoaded();
     } else {
-      this.walletUtils.initSettings(this.isSpace)
+      this.settingsReady = this.walletUtils.initSettings(this.isSpace)
         .then(() => {
           this.walletSettings = window.walletSettings && Object.assign({}, window.walletSettings) || {};
-          return this.walletUtils.initWeb3(this.isSpace, true);
         })
         .finally(() => this.$root.$applicationLoaded());
     }
@@ -106,11 +104,46 @@ export default {
         });
     },
     openDetail(title, description, messageDigitalKey) {
-      document.dispatchEvent(new CustomEvent('hideSettingsApps', { detail: this.id }));
-      this.detailsTitle = title;
-      this.detailsDescription = description;
-      this.detailsmessageDigitalKey = messageDigitalKey;
-      this.displayDetails = true;
+      document.dispatchEvent(new CustomEvent('displayTopBarLoading'));
+      return Promise.all([this.loadWeb3(), this.settingsReady])
+        .then(() => {
+          // Another settings section may have been opened meanwhile
+          if (!this.displayed) {
+            return;
+          }
+          try {
+            this.walletUtils.initWeb3(this.isSpace);
+          } catch (e) {
+            // No wallet configured yet: the detail is where the user sets it up
+            if (!String(e).includes(this.constants.ERROR_WALLET_NOT_CONFIGURED)) {
+              throw e;
+            }
+          }
+          document.dispatchEvent(new CustomEvent('hideSettingsApps', { detail: this.id }));
+          this.detailsTitle = title;
+          this.detailsDescription = description;
+          this.detailsmessageDigitalKey = messageDigitalKey;
+          this.displayDetails = true;
+        })
+        .catch(error => {
+          console.error('Could not open the wallet settings detail', error);
+          this.$root.$emit('alert-message', this.$t('exoplatform.wallet.error.errorProceeding'), 'error');
+        })
+        .finally(() => document.dispatchEvent(new CustomEvent('hideTopBarLoading')));
+    },
+    loadWeb3() {
+      if (!this.web3Ready) {
+        this.web3Ready = new Promise((resolve, reject) => window.require(['SHARED/Web3'], resolve, error => {
+          // The loader keeps what it could not load until it is forgotten: the next request then tries again
+          window.require.undef('SHARED/Web3');
+          reject(error);
+        }))
+          .catch(error => {
+            this.web3Ready = null;
+            throw error;
+          });
+      }
+      return this.web3Ready;
     },
     closeDetail() {
       document.dispatchEvent(new CustomEvent('showSettingsApps'));

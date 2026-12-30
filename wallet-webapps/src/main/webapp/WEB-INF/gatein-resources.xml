@@ -109,6 +109,9 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
         <module>walletCommon</module>
         <as>WalletCommon</as>
       </depends>
+      <depends>
+        <module>Web3</module>
+      </depends>
     </module>
   </portlet>
 
@@ -382,6 +385,9 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
         <module>walletCommon</module>
         <as>WalletCommon</as>
       </depends>
+      <depends>
+        <module>Web3</module>
+      </depends>
     </module>
   </portlet>
 
@@ -500,10 +506,6 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
       <as>$</as>
     </depends>
     <depends>
-      <module>Web3</module>
-      <as>LocalWeb3</as>
-    </depends>
-    <depends>
       <module>ethQRCode</module>
       <as>EthereumQRPlugin</as>
     </depends>
@@ -586,6 +588,9 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
     <depends>
       <module>walletCommon</module>
       <as>WalletCommon</as>
+    </depends>
+    <depends>
+      <module>Web3</module>
     </depends>
   </module>
 
