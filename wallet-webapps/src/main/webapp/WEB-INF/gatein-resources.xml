@@ -440,7 +440,11 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
     <load-group>SpaceSettingExtensions</load-group>
     <script>
       <minify>false</minify>
-      <path>/js/walletAPI.bundle.js</path>
+      <adapter>
+        (function() {
+          Vue.use(WalletCommon);
+        })();
+      </adapter>
     </script>
     <depends>
       <module>vue</module>
@@ -458,10 +462,6 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
     <depends>
       <module>ethQRCode</module>
       <as>EthereumQRPlugin</as>
-    </depends>
-    <depends>
-      <module>vueChart</module>
-      <as>VueChart</as>
     </depends>
     <depends>
       <module>extensionRegistry</module>
