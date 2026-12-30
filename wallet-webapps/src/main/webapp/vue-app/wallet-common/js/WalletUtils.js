@@ -143,7 +143,7 @@ export function gasToFiat(amount, gasPriceInEther) {
 }
 
 // The page that shows the wallet declares the library; the settings section downloads it when a detail opens
-function getWeb3() {
+export function getWeb3() {
   return window.require('SHARED/Web3');
 }
 
