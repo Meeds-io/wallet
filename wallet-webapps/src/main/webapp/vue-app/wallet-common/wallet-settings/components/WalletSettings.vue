@@ -133,6 +133,10 @@ export default {
     },
     loadWeb3() {
       if (!this.web3Ready) {
+        // A download that failed for another script of the page calls neither callback here: forget it first
+        if (!window.require.defined('SHARED/Web3')) {
+          window.require.undef('SHARED/Web3');
+        }
         this.web3Ready = new Promise((resolve, reject) => window.require(['SHARED/Web3'], resolve, error => {
           // The loader keeps what it could not load until it is forgotten: the next request then tries again
           window.require.undef('SHARED/Web3');
