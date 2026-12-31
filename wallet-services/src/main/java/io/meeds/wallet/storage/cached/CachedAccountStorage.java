@@ -16,6 +16,7 @@
  */
 package io.meeds.wallet.storage.cached;
 
+import io.meeds.common.TransactionCallbacks;
 import io.meeds.wallet.dao.WalletAccountBackupDAO;
 import io.meeds.wallet.dao.WalletAccountDAO;
 import io.meeds.wallet.dao.WalletBlockchainStateDAO;
@@ -36,7 +37,9 @@ import org.exoplatform.web.security.codec.CodecInitializer;
 
 public class CachedAccountStorage extends WalletStorage {
 
-  private FutureExoCache<WalletCacheKey, Wallet, String> walletFutureCache = null;
+  private FutureExoCache<WalletCacheKey, Wallet, WalletRead> walletFutureCache = null;
+
+  private final WalletAccountDAO                             walletAccountDAO;
 
   public CachedAccountStorage(CacheService cacheService,
                               WalletAccountDAO walletAccountDAO,
@@ -45,18 +48,26 @@ public class CachedAccountStorage extends WalletStorage {
                               WalletBlockchainStateDAO blockchainStateDAO,
                               CodecInitializer codecInitializer) {
     super(walletAccountDAO, walletAccountBackupDAO, privateKeyDAO, blockchainStateDAO, codecInitializer);
+    this.walletAccountDAO = walletAccountDAO;
 
     ExoCache<WalletCacheKey, Wallet> walletCache = cacheService.getCacheInstance("wallet.account");
 
     // Future cache is used for clustered environment improvements (usage of
     // putLocal VS put)
-    this.walletFutureCache = new FutureExoCache<>(new Loader<WalletCacheKey, Wallet, String>() {
+    this.walletFutureCache = new FutureExoCache<>(new Loader<WalletCacheKey, Wallet, WalletRead>() {
       @Override
-      public Wallet retrieve(String contractAddress, WalletCacheKey cacheKey) throws Exception {
+      public Wallet retrieve(WalletRead read, WalletCacheKey cacheKey) throws Exception {
         if (StringUtils.isBlank(cacheKey.getAddress())) {
-          return CachedAccountStorage.super.getWalletByIdentityId(cacheKey.getIdentityId(), contractAddress);
+          Wallet wallet = CachedAccountStorage.super.getWalletByIdentityId(cacheKey.getIdentityId(), read.contractAddress);
+          // The future cache keeps no null: "no wallet" is a value of its own.
+          // Identity 0 is the key of a blank address, which keeps its null
+          if (wallet == null && cacheKey.getIdentityId() > 0) {
+            read.loadedNoWallet = true;
+            return new NoWallet();
+          }
+          return wallet;
         } else {
-          return CachedAccountStorage.super.getWalletByAddress(cacheKey.getAddress(), contractAddress);
+          return CachedAccountStorage.super.getWalletByAddress(cacheKey.getAddress(), read.contractAddress);
         }
       }
     }, walletCache);
@@ -64,13 +75,20 @@ public class CachedAccountStorage extends WalletStorage {
 
   @Override
   public Wallet getWalletByAddress(String address, String contractAddress) {
-    Wallet wallet = this.walletFutureCache.get(contractAddress, new WalletCacheKey(address));
+    Wallet wallet = this.walletFutureCache.get(new WalletRead(contractAddress), new WalletCacheKey(address));
     return wallet == null ? null : wallet.clone();
   }
 
   @Override
   public Wallet getWalletByIdentityId(long identityId, String contractAddress) {
-    Wallet wallet = this.walletFutureCache.get(contractAddress, new WalletCacheKey(identityId));
+    WalletCacheKey cacheKey = new WalletCacheKey(identityId);
+    WalletRead read = new WalletRead(contractAddress);
+    Wallet wallet = this.walletFutureCache.get(read, cacheKey);
+    if (wallet instanceof NoWallet noWallet) {
+      // The read whose load found no wallet has just read the database: it
+      // answers with that, and the next read of the entry confirms it
+      return read.loadedNoWallet || noWallet.isConfirmed() ? null : confirmNoWallet(noWallet, cacheKey, contractAddress);
+    }
     return wallet == null ? null : wallet.clone();
   }
 
@@ -93,16 +111,13 @@ public class CachedAccountStorage extends WalletStorage {
       Wallet oldWallet = getWalletByIdentityId(wallet.getTechnicalId(), null);
       oldAddress = oldWallet == null ? null : oldWallet.getAddress();
     }
-    Wallet newWallet = super.saveWallet(wallet, isNew);
-
-    // Remove cached wallet
-    this.walletFutureCache.remove(new WalletCacheKey(wallet.getAddress()));
-    this.walletFutureCache.remove(new WalletCacheKey(wallet.getTechnicalId()));
-    if (StringUtils.isNotBlank(oldAddress) && !StringUtils.equalsIgnoreCase(oldAddress, wallet.getAddress())) {
-      this.walletFutureCache.remove(new WalletCacheKey(oldAddress));
+    try {
+      return super.saveWallet(wallet, isNew);
+    } finally {
+      // Even when the save fails after its write, as in the read of the saved
+      // wallet, the identity must not keep "no wallet"
+      evictSavedWallet(wallet.getAddress(), wallet.getTechnicalId(), oldAddress);
     }
-
-    return newWallet;
   }
 
   @Override
@@ -174,6 +189,36 @@ public class CachedAccountStorage extends WalletStorage {
 
   public void clearCache() {
     walletFutureCache.clear();
+  }
+
+  /**
+   * Reads the database again for a "no wallet" entry not confirmed yet, met by
+   * a read that did not load it. The entry is in the cache by then: a wallet
+   * committed before this read is found by it, and one committed after it
+   * evicts the entry.
+   */
+  private Wallet confirmNoWallet(NoWallet noWallet, WalletCacheKey cacheKey, String contractAddress) {
+    Wallet wallet = super.getWalletByIdentityId(cacheKey.getIdentityId(), contractAddress);
+    if (wallet != null) {
+      this.walletFutureCache.remove(cacheKey);
+    } else if (!walletAccountDAO.isInTransaction()) {
+      // A transaction may not see what was committed since it started
+      noWallet.confirm();
+    }
+    return wallet;
+  }
+
+  private void evictSavedWallet(String address, long identityId, String oldAddress) {
+    Runnable eviction = () -> {
+      this.walletFutureCache.remove(new WalletCacheKey(address));
+      this.walletFutureCache.remove(new WalletCacheKey(identityId));
+      if (StringUtils.isNotBlank(oldAddress) && !StringUtils.equalsIgnoreCase(oldAddress, address)) {
+        this.walletFutureCache.remove(new WalletCacheKey(oldAddress));
+      }
+    };
+    eviction.run();
+    // Inside a transaction, a read made before the commit keeps "no wallet" again
+    TransactionCallbacks.afterCompletion(eviction);
   }
 
 }

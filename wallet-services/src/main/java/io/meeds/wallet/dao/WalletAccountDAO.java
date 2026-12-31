@@ -43,6 +43,14 @@ public class WalletAccountDAO extends GenericDAOJPAImpl<WalletEntity, Long> {
     return query.getResultList();
   }
 
+  /**
+   * @return true when the current thread is inside a transaction, which may not
+   *         see what was committed since it started
+   */
+  public boolean isInTransaction() {
+    return getEntityManager().getTransaction().isActive();
+  }
+
   public WalletEntity findByAddress(String address) {
     TypedQuery<WalletEntity> query = getEntityManager().createNamedQuery("Wallet.findByAddress",
                                                                          WalletEntity.class);
