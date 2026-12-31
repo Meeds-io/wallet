@@ -14,7 +14,7 @@
  * along with this program; if not, write to the Free Software Foundation,
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
-import {etherToFiat} from './WalletUtils.js';
+import {etherToFiat, getWeb3} from './WalletUtils.js';
 import {getSavedContractDetails} from './TokenUtils.js';
 
 export function loadTransactions(account, contractDetails, transactions, onlyPending, transactionsLimit, filterObject, isAdministration) {
@@ -173,7 +173,7 @@ function addContractDetailsInTransation(transactionDetails, contractDetails) {
 function loadEtherTransactionProperties(walletAddress, transactionDetails) {
   walletAddress = walletAddress && walletAddress.toLowerCase();
   if (!transactionDetails.fee && transactionDetails.gasUsed && transactionDetails.gasPrice) {
-    transactionDetails.fee = transactionDetails.gasUsed && transactionDetails.gasPrice && window.localWeb3.utils.fromWei(String(transactionDetails.gasUsed * transactionDetails.gasPrice), 'ether');
+    transactionDetails.fee = transactionDetails.gasUsed && transactionDetails.gasPrice && getWeb3().utils.fromWei(String(transactionDetails.gasUsed * transactionDetails.gasPrice), 'ether');
   }
   if (!transactionDetails.feeFiat && transactionDetails.fee) {
     transactionDetails.feeFiat = etherToFiat(transactionDetails.fee);
@@ -200,7 +200,7 @@ function loadContractTransactionProperties(walletAddress, transactionDetails, co
   walletAddress = walletAddress && walletAddress.toLowerCase();
 
   if (!transactionDetails.fee && transactionDetails.gasUsed && transactionDetails.gasPrice) {
-    transactionDetails.fee = window.localWeb3.utils.fromWei(String(transactionDetails.gasUsed * transactionDetails.gasPrice), 'ether');
+    transactionDetails.fee = getWeb3().utils.fromWei(String(transactionDetails.gasUsed * transactionDetails.gasPrice), 'ether');
   }
   if (!transactionDetails.feeFiat && transactionDetails.fee) {
     transactionDetails.feeFiat = etherToFiat(transactionDetails.fee);
